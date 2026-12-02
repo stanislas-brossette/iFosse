@@ -6,6 +6,8 @@ import { Icon } from '../../components/Visual'
 import { noticeRoute, parseInbox } from './model'
 import type { Inbox, Notice } from './model'
 
+const missingRpc = (code: string) => ['PGRST202','42883'].includes(code)
+
 export function NotificationCenter({client}:{client:SupabaseClient<Database>}) {
   const [inbox,setInbox]=useState<Inbox|null>(null)
   const [open,setOpen]=useState(false)
@@ -18,11 +20,15 @@ export function NotificationCenter({client}:{client:SupabaseClient<Database>}) {
     if(fetching.current || unavailable.current)return
     fetching.current=true;setBusy(true)
     try {
-      const {data,error:failure}=await client.rpc('get_my_notifications',after?{p_before_time:after.created_at,p_before_id:after.id}:{})
+      const cursor = after ? {p_before_time:after.created_at,p_before_id:after.id} : {}
+      let {data,error:failure}=await client.rpc('get_my_notifications',{...cursor,p_include_session_announcements:true})
+      if (alive.current && failure && missingRpc(failure.code)) {
+        ({data,error:failure}=await client.rpc('get_my_notifications',cursor))
+      }
       if(!alive.current)return
       if(failure) {
         // Rolling out the frontend before the additive migration stays harmless.
-        if(['PGRST202','42883'].includes(failure.code)){unavailable.current=true;setInbox(null);return}
+        if(missingRpc(failure.code)){unavailable.current=true;setInbox(null);return}
         throw new Error('Unavailable')
       }
       const next=parseInbox(data)

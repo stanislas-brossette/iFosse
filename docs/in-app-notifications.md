@@ -15,6 +15,10 @@ côté serveur. Aucun push, email, service worker ou cache navigateur de message
   changement de capacité ou une sauvegarde identique ne produit pas de message.
 - CACI changé par un administrateur : avis au seul adhérent concerné, sans date
   médicale dans le message. Une modification par soi-même ne produit pas d’avis.
+- Nouvelle fosse : une fois la séance enregistrée, un administrateur peut confirmer
+  **Annoncer la séance** dans son détail. L’annonce ajoute une notification avec
+  un lien à chaque autre adhérent actif dont le compte est utilisable. Une séance
+  peut être annoncée une seule fois, jusqu’à sa fin tant que son bilan est ouvert.
 
 Pas d’avis au déclencheur, aux comptes inactifs, pour un brouillon ou une action
 annulée/échouée. Les arrivées/départs des passagers côté conducteur sont différés.
@@ -65,6 +69,14 @@ ne lit que sa propre boîte. Les écritures d’événements et la configuration
 réservées au serveur/opérateur. Les RPC métier existantes ne sont pas remplacées.
 Les triggers observent les audits réussis et les changements transactionnels de
 voiture ; un rollback métier annule aussi les messages.
+
+L’annonce d’une fosse demande aussi la migration
+`20261202100000_session_announcements.sql`. Elle réutilise le réglage de la boîte.
+Le nombre affiché par la séance compte les notifications ajoutées à iFosse.
+L’annonce se déroule après l’enregistrement de la séance et possède sa propre
+transaction. Si elle échoue, elle peut être relancée depuis le détail. Les anciens
+clients continuent à lire les autres notifications et voient les annonces après
+avoir chargé la version de l’application qui les prend en charge.
 
 Une panne propre au stockage des notifications est isolée dans une sous-transaction :
 l’action métier reste prioritaire. Un avertissement SQLSTATE sans donnée personnelle

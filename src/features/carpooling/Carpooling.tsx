@@ -1,14 +1,96 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../lib/database.types'
 import type { Member } from '../auth/AuthGate'
 import type { Session } from '../sessions/SessionEditor'
 import { protectScope, useUnsavedChanges } from '../../lib/navigation'
 import { businessError } from '../../lib/businessErrors'
+import { transportLabels } from '../../lib/labels'
 import { useSharedRefresh } from '../../lib/useSharedRefresh'
 type Car = Database['public']['Functions']['get_car_offers']['Returns'][number]
 type Transport = Database['public']['Functions']['get_session_transport']['Returns'][number]
+type Selection = Database['public']['Functions']['get_current_selection']['Returns']
+type AssignmentError = Pick<PostgrestError, 'code' | 'message'>
+
+function fullName(person: { first_name: string; last_name: string }) {
+  return `${person.first_name} ${person.last_name}`
+}
+
+function PassengerAssignment({ passengers, cars, busy, assign }: {
+  passengers: Transport[]
+  cars: Car[]
+  busy: boolean
+  assign: (passenger: Transport, carId: string) => Promise<AssignmentError | null>
+}) {
+  const heading = useId()
+  const [passenger, setPassenger] = useState<Transport>()
+  const [carId, setCarId] = useState('')
+  const [message, setMessage] = useState('')
+  const [messageError, setMessageError] = useState(false)
+  const eligible = passenger && passengers.some(person => person.member_id === passenger.member_id)
+  const currentCar = cars.find(car => car.id === passenger?.car_offer_id)
+  const availableCars = cars.filter(car => car.id !== passenger?.car_offer_id && car.occupied < car.passenger_capacity)
+  const canAssign = eligible && availableCars.some(car => car.id === carId)
+
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || !passenger || !canAssign) return
+    setMessageError(false)
+    setMessage('Attribution en cours…')
+    const error = await assign(passenger, carId)
+    if (!error) {
+      setMessage(`Place attribuée à ${fullName(passenger)}.`)
+      setPassenger(undefined)
+      setCarId('')
+      return
+    }
+    setMessageError(true)
+    setCarId('')
+    if (error.code === '40001') {
+      setPassenger(undefined)
+      setMessage('Le trajet de ce passager a changé. Sélectionnez de nouveau le passager pour vérifier son trajet actuel.')
+    } else if (error.message === 'Cette voiture est complète.') {
+      setMessage('Cette voiture est complète. Le trajet précédent est conservé.')
+    } else if (error.code === 'FETCH_ERROR' || error.code === '') {
+      setMessage('Impossible de vérifier l’attribution. Consultez le trajet du passager avant de réessayer.')
+    } else {
+      setMessage(businessError(error, 'Attribution impossible. Vérifiez la participation et la disponibilité de la voiture.'))
+    }
+  }
+
+  return <section className="card mt" aria-labelledby={heading}>
+    <h4 id={heading}>Attribuer une place passager</h4>
+    <form onSubmit={event => void submit(event)}>
+      <div className="form-grid">
+        <label>Passager
+          <select required disabled={busy || !passengers.length} value={eligible ? passenger.member_id : ''} onChange={event => {
+            setPassenger(passengers.find(person => person.member_id === event.target.value))
+            setCarId('')
+            setMessage('')
+          }}>
+            <option value="">Choisir un passager</option>
+            {passengers.map(person => <option key={person.member_id} value={person.member_id}>{fullName(person)}</option>)}
+          </select>
+        </label>
+        <label>Voiture proposée
+          <select required disabled={busy || !eligible || !availableCars.length} value={carId} onChange={event => {
+            setCarId(event.target.value)
+            setMessage('')
+          }}>
+            <option value="">Choisir une voiture</option>
+            {availableCars.map(car => <option key={car.id} value={car.id}>{fullName(car)} · {car.passenger_capacity - car.occupied} {car.passenger_capacity - car.occupied === 1 ? 'place libre' : 'places libres'}</option>)}
+          </select>
+        </label>
+      </div>
+      {eligible && <p>Trajet actuel : {currentCar ? `avec ${fullName(currentCar)}` : transportLabels[passenger.mode]}</p>}
+      {!passengers.length && <p>Aucun adhérent ne peut actuellement être ajouté comme passager.</p>}
+      {!availableCars.length && <p>Aucune {currentCar ? 'autre ' : ''}voiture avec une place libre.</p>}
+      <button className="primary" disabled={busy || !canAssign}>Attribuer la place</button>
+      {message && <p role={messageError ? 'alert' : 'status'}>{message}</p>}
+    </form>
+  </section>
+}
 
 function OfferForm({ member, car, disabled, save, sessionId, onEditing }: { member: Member; car?: Car; disabled: boolean; sessionId:string; onEditing:()=>void; save: (seats: number, meeting: string, time: string, note: string) => Promise<void> }) {
   const [seats, setSeats] = useState(car?.passenger_capacity ?? (member.has_usual_car ? member.usual_passenger_seats : 3))
@@ -24,13 +106,12 @@ export function Carpooling({ client, member, session, onProfileSaved, onChanged 
   const [loaded, setLoaded] = useState(false)
   const [cars, setCars] = useState<Car[]>([])
   const [people, setPeople] = useState<Transport[]>([])
-  const [eligible, setEligible] = useState(false)
+  const [selection, setSelection] = useState<Selection>([])
   const [busy, setBusy] = useState(false)
   const [messageFor, setMessageFor] = useState('general')
   const [message, setMessage] = useState('')
   const [messageError,setMessageError] = useState(false)
   const [pendingMode, setPendingMode] = useState<'needs' | 'own' | 'unset' | null>(null)
-  const [confirmedDrivers, setConfirmedDrivers] = useState<string[]>([])
   const [showOffer, setShowOffer] = useState(false)
   const tripSummary = useRef<HTMLElement | null>(null)
   const restoreTripFocus = useRef(false)
@@ -56,11 +137,12 @@ export function Carpooling({ client, member, session, onProfileSaved, onChanged 
     if (offers.error || transport.error || selection.error) { setMessageFor('general');setMessageError(true);setMessage('Covoiturage indisponible. Actualisez la séance.'); return }
     setLoaded(true)
     setCars(offers.data ?? []); setPeople(transport.data ?? [])
-    setConfirmedDrivers((selection.data ?? []).filter(person => person.state === 'selected').map(person => person.member_id))
-    const own = selection.data?.find(person => person.member_id === member.id)
-    setEligible(own?.rsvp === 'yes' && own.state !== 'declined' && session.status === 'open')
-  }, [client, member.id, session.id, session.status])
+    setSelection(selection.data ?? [])
+  }, [client, session.id])
   useSharedRefresh(load)
+  const confirmedDrivers = selection.filter(person => person.state === 'selected').map(person => person.member_id)
+  const eligibleMembers = new Set(selection.filter(person => person.rsvp === 'yes' && person.state !== 'declined').map(person => person.member_id))
+  const eligible = session.status === 'open' && eligibleMembers.has(member.id)
   const ownCar = cars.find(car => car.driver_member_id === member.id)
   const previousCar = useRef<string | undefined>(undefined)
   useEffect(() => { if (previousCar.current !== ownCar?.id) setShowOffer(false); previousCar.current = ownCar?.id }, [ownCar?.id])
@@ -107,6 +189,24 @@ export function Carpooling({ client, member, session, onProfileSaved, onChanged 
     else { restoreTripFocus.current = true; setMessage('Place passager enregistrée.'); await load(); await onChanged?.() }
     setBusy(false)
   }
+  async function assignPassenger(passenger: Transport, carId: string): Promise<AssignmentError | null> {
+    setBusy(true)
+    try {
+      const { error } = await client.rpc('assign_car_passenger', {
+        p_session_id: session.id,
+        p_member_id: passenger.member_id,
+        p_car_offer_id: carId,
+        p_expected_mode: passenger.mode,
+        p_expected_car_offer_id: passenger.car_offer_id || undefined,
+      })
+      await Promise.allSettled([load(), error ? undefined : onChanged?.()])
+      return error
+    } catch {
+      return {code: 'FETCH_ERROR', message: ''}
+    } finally {
+      setBusy(false)
+    }
+  }
   const bookedCar = cars.find(car => car.id === own?.car_offer_id)
   const provisional = bookedCar && !confirmedDrivers.includes(bookedCar.driver_member_id)
   return <div className="mt carpool"><h3>Covoiturage</h3>
@@ -138,6 +238,12 @@ export function Carpooling({ client, member, session, onProfileSaved, onChanged 
     {eligible && !ownCar && !showOffer && <button ref={offerToggle} className="primary" disabled={busy} onClick={() => {setMessage('');setShowOffer(true)}}>Proposer une voiture</button>}
     {eligible && showOffer && <div id="car-offer-editor"><OfferForm key={ownCar?.id ?? 'new'} member={member} car={ownCar} disabled={busy} save={save} sessionId={session.id} onEditing={()=>setMessage('')} />{message && messageFor === 'offer' && <p role={messageError?'alert':'status'}>{message}</p>}<button disabled={busy} onClick={()=>closeEditor()}>{ownCar ? 'Annuler la modification' : 'Annuler la proposition'}</button></div>}
     {pendingDefaults && <div className="mt car-default-prompt"><p>Mémoriser ces habitudes dans mon profil ? Elles prérempliront mes prochaines propositions sans créer de voiture automatiquement. Pour une voiture empruntée ou une offre exceptionnelle, gardez une offre ponctuelle.</p><div className="actions"><button className="primary" disabled={busy} onClick={() => void rememberDefaults()}>Mémoriser pour les prochaines séances</button><button disabled={busy} onClick={() => setPendingDefaults(null)}>Garder une offre ponctuelle</button></div></div>}
+    {loaded && member.role !== 'member' && session.status === 'open' && <PassengerAssignment
+      passengers={people
+        .filter(person => person.member_id !== member.id && person.mode !== 'driver' && eligibleMembers.has(person.member_id))
+        .sort((a, b) => a.last_name.localeCompare(b.last_name, 'fr') || a.first_name.localeCompare(b.first_name, 'fr'))}
+      cars={cars} busy={busy} assign={assignPassenger}
+    />}
     <h4>Autres voitures proposées</h4>{loaded && !cars.some(car => car.driver_member_id !== member.id && car.id !== bookedCar?.id) && <p>{ownCar ? 'Aucune autre voiture proposée pour cette séance.' : 'Aucune voiture proposée pour cette séance.'}</p>}
     <div className="car-grid">{cars.filter(car => car.driver_member_id !== member.id && car.id !== bookedCar?.id).map(car => <article className="card car-card" key={car.id}><h4>{car.first_name} {car.last_name}</h4><p className={`chip ${confirmedDrivers.includes(car.driver_member_id) ? 'green' : 'amber'}`}>{confirmedDrivers.includes(car.driver_member_id) ? 'Conducteur confirmé dans la sélection publiée.' : 'Conducteur en attente de confirmation · Trajet provisoire.'}</p><p>{car.passenger_capacity - car.occupied} {car.passenger_capacity - car.occupied === 1 ? 'place libre' : 'places libres'} / {car.passenger_capacity} {car.passenger_capacity === 1 ? 'place passager' : 'places passagers'}.</p><p>{car.meeting_point || 'Rendez-vous à préciser'} · {car.departure_time ? `départ ${car.departure_time.slice(0, 5)}` : 'Heure de départ à préciser'}</p><p>{car.note}</p><ul>{people.filter(person => person.mode === 'passenger' && person.car_offer_id === car.id).map(person => <li key={person.member_id}>{person.first_name} {person.last_name}</li>)}</ul>{car.driver_member_id !== member.id && <button disabled={!eligible || busy || !!ownCar || (car.occupied >= car.passenger_capacity && own?.car_offer_id !== car.id)} onClick={() => void join(car.id)} aria-label={`Rejoindre la voiture de ${car.first_name} ${car.last_name}`}>{own?.car_offer_id === car.id ? 'Ma voiture actuelle' : 'Prendre une place'}</button>}{message && messageFor === car.id && <p role={messageError?'alert':'status'}>{message}</p>}</article>)}</div>
   </div>

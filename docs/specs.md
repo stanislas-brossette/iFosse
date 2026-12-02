@@ -55,8 +55,10 @@ A member can:
 An administrator can do everything a member can, plus:
 
 - create and edit sessions;
+- announce an upcoming session to the club through the iFosse inbox;
 - change session capacity;
 - modify member responses when needed;
+- assign or move a registered passenger to a car with a free seat;
 - prepare the final participant selection;
 - publish and re-publish that selection;
 - change payment status;
@@ -161,6 +163,13 @@ A registered member may later:
 - change or remove that offer.
 
 Other members may choose a car while seats remain.
+
+In **Covoiturage**, an administrator or the president can assign or move a
+passenger even if the organizer has not registered for the session. The passenger
+must have answered Yes, have no published exclusion, and have no car offer as a
+driver. The session bilan must be open. The app preserves a more recent transport
+choice and audits each effective assignment. The member can see and change the
+resulting trip through the usual transport controls.
 
 Rules:
 

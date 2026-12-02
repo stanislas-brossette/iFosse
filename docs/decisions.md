@@ -372,3 +372,23 @@ Le nom, l’identité du manifest, le scope, les parcours Auth et le fonctionnem
 PWA en ligne de D031 restent identiques. L’apparition de la nouvelle icône sur
 une installation existante dépend du navigateur et du système ; elle ne constitue
 pas une preuve de recette sur un téléphone réel. Voir [le guide PWA](pwa.md).
+
+## D035 — Attribution d’une place passager par l’organisateur
+
+Un administrateur ou le président peut attribuer une place dans une voiture
+proposée ou changer de voiture pour un adhérent ayant répondu Oui, depuis
+**Covoiturage**. Le serveur applique les mêmes règles que pour une réservation
+personnelle, y compris les places libres, l’exclusion publiée et le bilan ouvert.
+Le trajet est comparé à celui affiché à l’organisateur avant l’attribution. Chaque
+changement effectif est audité.
+
+## D036 — Annonce d’une fosse dans iFosse
+
+Une fois la séance enregistrée, un administrateur ou le président peut choisir
+**Annoncer la séance** depuis son détail si la boîte iFosse est activée. La
+confirmation ajoute un lien vers la séance dans la boîte des autres adhérents
+actifs ayant un compte utilisable. L’annonce est facultative et unique par séance.
+Elle est possible jusqu’à la fin de la séance tant que le bilan est ouvert.
+Le serveur enregistre ensemble les notifications et leur nombre dans l’audit.
+En cas d’erreur d’envoi, la séance reste enregistrée et une relance reste possible.
+Le canal suit D032. Voir [le guide des notifications](in-app-notifications.md).

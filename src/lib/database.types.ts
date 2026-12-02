@@ -474,8 +474,14 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "apply_staging_seed":
+            "announce_session":
+{ Args: { "p_session_id": string }; Returns: number
+                           },
+"apply_staging_seed":
 { Args: { "p_auth_ids": (string)[] }; Returns: Json
+                           },
+"assign_car_passenger":
+{ Args: { "p_car_offer_id": string,"p_expected_car_offer_id"?: string,"p_expected_mode": Database["public"]['Enums']["transport_state"],"p_member_id": string,"p_session_id": string }; Returns: undefined
                            },
 "bootstrap_president":
 { Args: { "p_member_id": string }; Returns: undefined
@@ -566,7 +572,7 @@ isOneToOne: false
             }[]
                            },
 "get_my_notifications":
-{ Args: { "p_before_id"?: string,"p_before_time"?: string }; Returns: Json
+{ Args: { "p_before_id"?: string,"p_before_time"?: string,"p_include_session_announcements"?: boolean }; Returns: Json
                            },
 "get_palanquee_state":
 { Args: { "p_session_id": string }; Returns: {
@@ -585,6 +591,11 @@ isOneToOne: false
                            },
 "get_selection_publish_preview":
 { Args: { "p_session_id": string }; Returns: Json
+                           },
+"get_session_announcement_status":
+{ Args: { "p_session_id": string }; Returns: {
+              "can_announce": boolean,"recipient_count": number
+            }[]
                            },
 "get_session_attendance":
 { Args: { "p_session_id": string }; Returns: {
@@ -619,6 +630,9 @@ isOneToOne: false
                            },
 "join_car":
 { Args: { "p_car_offer_id": string,"p_session_id": string }; Returns: undefined
+                           },
+"lock_open_transport_session":
+{ Args: { "p_session_id": string }; Returns: undefined
                            },
 "lock_transport_session":
 { Args: { "p_session_id": string }; Returns: string
@@ -661,6 +675,9 @@ isOneToOne: false
                            },
 "retry_member_notification":
 { Args: { "p_id": string,"p_reason": string,"p_verified_not_accepted": boolean }; Returns: undefined
+                           },
+"save_car_passenger_seat":
+{ Args: { "p_car_offer_id": string,"p_member_id": string,"p_session_id": string }; Returns: undefined
                            },
 "save_own_car_defaults":
 { Args: { "p_meeting_point": string,"p_passenger_seats": number }; Returns: undefined
