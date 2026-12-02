@@ -43,6 +43,19 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"app_web_push_settings": {
+                  Row: {
+                    "app_origin": string | null,"enabled": boolean,"public_key": string | null,"singleton": boolean
+                  }
+                  Insert: {
+                    "app_origin"?: string | null,"enabled"?: boolean,"public_key"?: string | null,"singleton"?: boolean
+                  }
+                  Update: {
+                    "app_origin"?: string | null,"enabled"?: boolean,"public_key"?: string | null,"singleton"?: boolean
+                  }
+                  Relationships: [
+
+                  ]
                 },"audit_events": {
                   Row: {
                     "actor_member_id": string | null,"created_at": string,"event_type": string,"id": string,"payload": NonNullable<Json>,"session_id": string | null,"target_member_id": string | null
@@ -468,6 +481,50 @@ isOneToOne: false
                   Relationships: [
 
                   ]
+                },"web_push_deliveries": {
+                  Row: {
+                    "attempt_count": number,"available_at": string,"created_at": string,"id": string,"lease_token": string | null,"lease_until": string | null,"notice_id": string,"status": string,"subscription_id": string
+                  }
+                  Insert: {
+                    "attempt_count"?: number,"available_at"?: string,"created_at"?: string,"id"?: string,"lease_token"?: string | null,"lease_until"?: string | null,"notice_id": string,"status"?: string,"subscription_id": string
+                  }
+                  Update: {
+                    "attempt_count"?: number,"available_at"?: string,"created_at"?: string,"id"?: string,"lease_token"?: string | null,"lease_until"?: string | null,"notice_id"?: string,"status"?: string,"subscription_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "web_push_deliveries_notice_id_fkey"
+      columns: ["notice_id"]
+isOneToOne: false
+      referencedRelation: "app_notifications"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "web_push_deliveries_subscription_id_fkey"
+      columns: ["subscription_id"]
+isOneToOne: false
+      referencedRelation: "web_push_subscriptions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"web_push_subscriptions": {
+                  Row: {
+                    "app_origin": string,"auth_secret": string,"auth_user_id": string,"created_at": string,"endpoint": string,"id": string,"member_id": string,"p256dh": string,"public_key": string
+                  }
+                  Insert: {
+                    "app_origin": string,"auth_secret": string,"auth_user_id": string,"created_at"?: string,"endpoint": string,"id"?: string,"member_id": string,"p256dh": string,"public_key": string
+                  }
+                  Update: {
+                    "app_origin"?: string,"auth_secret"?: string,"auth_user_id"?: string,"created_at"?: string,"endpoint"?: string,"id"?: string,"member_id"?: string,"p256dh"?: string,"public_key"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "web_push_subscriptions_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -489,9 +546,17 @@ isOneToOne: false
 "can_read_session_participant":
 { Args: { "p_member_id": string,"p_session_id": string }; Returns: boolean
                            },
+"check_web_push_delivery":
+{ Args: { "p_id": string,"p_lease_token": string }; Returns: boolean
+                           },
 "claim_member_notifications":
 { Args: { "p_environment": string,"p_limit"?: number,"p_project_ref": string }; Returns: {
               "first_name": string,"id": string,"kind": string,"lease_token": string,"occurred_at": string,"recipient_email": string
+            }[]
+                           },
+"claim_web_push_deliveries":
+{ Args: { "p_app_origin": string,"p_limit"?: number,"p_vapid_public_key": string }; Returns: {
+              "auth": string,"endpoint": string,"expires_at": string,"id": string,"lease_token": string,"notice_id": string,"p256dh": string,"session_id": string
             }[]
                            },
 "close_session_bilan":
@@ -499,6 +564,9 @@ isOneToOne: false
                            },
 "complete_member_notification":
 { Args: { "p_code": string,"p_id": string,"p_lease_token": string,"p_message_id"?: string,"p_outcome": string }; Returns: boolean
+                           },
+"complete_web_push_delivery":
+{ Args: { "p_id": string,"p_lease_token": string,"p_outcome": string }; Returns: boolean
                            },
 "configure_member_notifications":
 { Args: { "p_enabled": boolean,"p_environment": string,"p_project_ref": string,"p_staging_recipients": (string)[] }; Returns: undefined
@@ -617,6 +685,11 @@ isOneToOne: false
               "car_offer_id": string,"first_name": string,"last_name": string,"member_id": string,"mode": Database["public"]['Enums']["transport_state"]
             }[]
                            },
+"get_web_push_config":
+{ Args: { "p_endpoint"?: string }; Returns: {
+              "app_origin": string,"enabled": boolean,"public_key": string,"subscribed": boolean
+            }[]
+                           },
 "import_season_calendar":
 { Args: { "p_sessions": Json }; Returns: {
               "created": boolean,"session_id": string,"source_key": string
@@ -670,6 +743,9 @@ isOneToOne: false
 "recover_president":
 { Args: { "p_member_id": string,"p_reason": string }; Returns: undefined
                            },
+"remove_web_push_subscription":
+{ Args: { "p_endpoint": string }; Returns: undefined
+                           },
 "reopen_session_bilan":
 { Args: { "p_session_id": string }; Returns: undefined
                            },
@@ -684,6 +760,9 @@ isOneToOne: false
                            },
 "save_session":
 { Args: { "p_address": string,"p_capacity": number,"p_date": string,"p_end_time": string,"p_end_time_estimated": boolean,"p_id"?: string,"p_notes": string,"p_registration_open": boolean,"p_school_holiday": boolean,"p_start_time": string,"p_title": string,"p_venue": string }; Returns: string
+                           },
+"save_web_push_subscription":
+{ Args: { "p_auth": string,"p_endpoint": string,"p_expected_member_id": string,"p_p256dh": string,"p_public_key": string }; Returns: undefined
                            },
 "session_has_ended":
 { Args: { "p_date": string,"p_end_time": string }; Returns: boolean
@@ -735,6 +814,12 @@ isOneToOne: false
                            },
 "update_own_profile":
 { Args: { "p_current_level": string,"p_first_name": string,"p_has_usual_car": boolean,"p_last_name": string,"p_phone": string,"p_preparing_level": string,"p_usual_meeting_point": string,"p_usual_passenger_seats": number }; Returns: undefined
+                           },
+"valid_web_push_endpoint":
+{ Args: { "p_endpoint": string }; Returns: boolean
+                           },
+"web_push_delivery_expires_at":
+{ Args: { "p_notice_id": string,"p_subscription_id": string }; Returns: string
                            }
           }
           Enums: {

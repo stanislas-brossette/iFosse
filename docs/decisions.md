@@ -392,3 +392,16 @@ Elle est possible jusqu’à la fin de la séance tant que le bilan est ouvert.
 Le serveur enregistre ensemble les notifications et leur nombre dans l’audit.
 En cas d’erreur d’envoi, la séance reste enregistrée et une relance reste possible.
 Le canal suit D032. Voir [le guide des notifications](in-app-notifications.md).
+
+## D037 — Notifications push pour les annonces de fosse
+
+À la demande de Xavier, l’annonce confirmée d’une fosse peut aussi déclencher
+une notification sur les appareils dont l’adhérent a activé le push dans son
+profil. L’écran verrouillé affiche un texte générique. Ouvrir la notification
+amène sur la séance dans iFosse et l’accès passe par la connexion habituelle.
+
+Le choix se fait par appareil et peut être révoqué. La boîte iFosse de D036
+reste disponible à tous ses destinataires et l’envoi push se traite en arrière-plan.
+Le service worker affiche les alertes et ouvre leur lien. Il n’intercepte pas
+les requêtes réseau et ne met pas en cache de données métier. Cette décision
+étend D031 et D032 aux seules annonces de fosse. [Web Push](web-push.md).

@@ -5,6 +5,7 @@ import type { Database, Tables } from '../../lib/database.types'
 import { readLoginCallback } from './callback'
 import { publicConfig } from '../../lib/publicConfig'
 import { StandaloneLoginLink } from '../install/StandaloneLoginLink'
+import { clearPushBeforeSignOut, discardDevicePush } from '../notifications/webPush'
 import { loginRedirectUrl } from './redirect'
 import { clearReturnPath, consumeReturnPath, rememberReturnPath, replaceNavigation, syncNavigation } from '../../lib/navigation'
 
@@ -41,6 +42,7 @@ export function AuthGate({ client, children, onOpenProfile, onIdentityChange, re
       if (id !== identity.current.id) {
         const previous = identity.current.id
         identity.current = { id, generation: identity.current.generation + 1 }
+        if (previous && id) void discardDevicePush().catch(() => {})
         setConfirmLogout(false);setRequestedEmail(null)
         onIdentityChange?.(previous,id)
         setMember(null)
@@ -141,6 +143,7 @@ export function AuthGate({ client, children, onOpenProfile, onIdentityChange, re
   async function logout() {
     setBusy(true); setError('')
     try {
+      await clearPushBeforeSignOut(client)
       const { error: signOutError } = await client.auth.signOut({ scope: 'local' })
       if (signOutError) setError('La déconnexion a échoué. Réessayez.')
       else { setConfirmLogout(false); onIdentityChange?.(session?.user.id ?? null,null); clearReturnPath(); setMember(null); setSession(null); setMessage('Vous êtes déconnecté.'); setCallback(null); window.history.replaceState(null, '', '/'); syncNavigation() }

@@ -494,7 +494,9 @@ Précaution de transfert : les adresses fictives en `.invalid` sont exclues des 
 
 Le site peut être installé depuis Chrome Android ou ajouté à l’accueil depuis Safari iOS/iPadOS. Mon profil présente une action uniquement lorsqu’un prompt natif est disponible, ou les instructions Safari pertinentes. Les propositions disparaissent en mode autonome/après installation. Manifest et icônes gardent l’origine installée et incluent `/auth/confirm` dans le scope.
 
-La V1 nécessite Internet, sans service worker/cache métier, push, background sync ou écritures hors ligne. Les mises à jour arrivent lors d’une recharge/navigation réseau sans recharge forcée des formulaires. Auth/permissions/signup restent inchangés ; l’écran d’attente du lien dans l’app installée propose un collage manuel masqué et strictement même origine, suivi de la confirmation actuelle. Les sessions du navigateur et de l’app installée ne sont pas supposées partagées. [Instructions et recette sur téléphones](pwa.md).
+La V1 nécessite Internet. Son service worker est réservé aux notifications push de D037. Les données métier restent servies par le réseau. Les mises à jour arrivent lors d’une recharge/navigation réseau sans recharge forcée des formulaires. Auth/permissions/signup restent inchangés ; l’écran d’attente du lien dans l’app installée propose un collage manuel masqué et strictement même origine, suivi de la confirmation actuelle. Les sessions du navigateur et de l’app installée ne sont pas supposées partagées. [Instructions et recette sur téléphones](pwa.md).
+
+Une annonce de fosse confirmée dans le détail de la séance alimente la boîte iFosse des autres adhérents éligibles. Le push peut être activé sur chaque appareil compatible depuis le profil. Le serveur tente alors d’envoyer une alerte générique avec un lien vers la séance. [Règles et déploiement du push](web-push.md).
 
 ### Emails transactionnels de compte (D030)
 

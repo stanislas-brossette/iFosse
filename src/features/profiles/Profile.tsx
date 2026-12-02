@@ -8,6 +8,7 @@ import { businessError } from '../../lib/businessErrors'
 import { levelSuggestions } from '../../lib/levels'
 import { PageHeading } from '../../components/Visual'
 import { InstallApp } from '../install/InstallApp'
+import { PushSettings } from '../notifications/PushSettings'
 import { NotificationFeedback } from './NotificationFeedback'
 import type { NotificationReceipt } from './NotificationFeedback'
 import { ProfilePresidency } from './ProfilePresidency'
@@ -39,7 +40,7 @@ export function CaciEditor({ client, member, onRefresh, onSaved }: { client: Sup
   return <form onSubmit={event => void save(event)}><label>Fin de validité CACI<input type="date" aria-invalid={changedElsewhere || dateError || undefined} aria-describedby={message && dateError ? errorId : changedElsewhere ? `${errorId}-stale` : undefined} value={date} onChange={event => { dirty.current = true;setDateError(false); setMessage(''); setDate(event.target.value) }} /></label>{changedElsewhere && <p id={`${errorId}-stale`} role="alert">La date enregistrée a changé. Votre saisie est conservée; rechargez la date avant de poursuivre.</p>}<button disabled={busy || changedElsewhere}>Enregistrer le CACI</button>{(changedElsewhere || message.includes('modifié ailleurs')) && <button type="button" disabled={busy} onClick={() => { original.current = member.caci_expiry_date; dirty.current = false;setDateError(false);setFailed(false); setDate(member.caci_expiry_date ?? ''); setMessage('') }}>Recharger la date enregistrée</button>}{message && <p id={errorId} role={failed?'alert':'status'}>{message}</p>}</form>
 }
 
-export function Profile({ client, member, refresh }: { client: SupabaseClient<Database>; member: Member; refresh: () => Promise<void> }) {
+export function Profile({ client, member, refresh, active = true }: { client: SupabaseClient<Database>; member: Member; refresh: () => Promise<void>; active?: boolean }) {
   const [values, setValues] = useState({ first_name: member.first_name, last_name: member.last_name, phone: member.phone ?? '', current_level: member.current_level, preparing_level: member.preparing_level ?? '', has_usual_car: member.has_usual_car, usual_passenger_seats: member.usual_passenger_seats || 3, usual_meeting_point: member.usual_meeting_point })
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -73,6 +74,7 @@ export function Profile({ client, member, refresh }: { client: SupabaseClient<Da
     </form>
     {member.role !== 'member' && <div className="mt"><h3>Mettre à jour mon CACI</h3><CaciEditor client={client} member={member} onRefresh={refresh} /></div>}
     <InstallApp />
+    {active && <PushSettings client={client} memberId={member.id} />}
     {member.role === 'president' && <ProfilePresidency client={client} member={member} refresh={refresh} onTransferred={async successor=>{setNotification({memberId:successor.id,eventType:'presidency_transferred'});setFailed(false);setMessage(`Présidence transférée à ${successor.first_name} ${successor.last_name}. Vous êtes désormais administrateur.`);await refresh();saveButton.current?.focus()}} />}
     {notification && <NotificationFeedback client={client} receipt={notification} />}
   </section>

@@ -1,8 +1,9 @@
 # Notifications internes — déploiement progressif
 
 Une cloche dans l’en-tête ouvre la boîte privée de l’adhérent, sur le web et dans
-la PWA. Le compteur représente les messages non lus ; la lecture est conservée
-côté serveur. Aucun push, email, service worker ou cache navigateur de messages.
+la PWA. Le compteur représente les messages non lus et la lecture est conservée
+côté serveur. L’annonce d’une fosse peut également déclencher une alerte sur les
+appareils qui ont activé le [Web Push](web-push.md).
 
 ## Événements couverts
 
@@ -84,10 +85,9 @@ est journalisé ; le message peut manquer, sans relance automatique. Cela ne cap
 pas et ne masque pas une erreur de validation de l’action métier elle-même.
 
 Lecture par pages de 20, polling léger toutes les 15 secondes seulement quand la
-page est visible et la boîte fermée. La boîte ouverte se rafraîchit à sa réouverture ;
-pas de temps réel ni de notification système en arrière-plan. Les messages liés à une
-séance supprimée disparaissent avec celle-ci. Pas de suppression automatique d’autres
-messages ni de préférence individuelle dans cette première tranche.
+page est visible et la boîte fermée. La boîte ouverte se rafraîchit à sa réouverture.
+Les messages liés à une séance supprimée disparaissent avec celle-ci. Les
+préférences de push s’appliquent par appareil.
 
 Les emails sensibles de compte restent un chantier séparé (PR #65) : création,
 accès, rôle et transfert de présidence. Le CACI relève de cette boîte interne.
