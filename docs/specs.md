@@ -435,6 +435,13 @@ précède les autres groupes, sans remplacer la publication par le brouillon et 
 réintroduire de personnes masquées par D026. Une absence d’affectation, de publication
 ou un désistement produit une explication explicite.
 
+Dans l’éditeur administrateur, un désistement ou une republication ne bloque
+plus le brouillon de palanquées. L’éditeur signale la sélection modifiée et les
+affectations concernées. À la prochaine modification ou publication, le serveur
+retire les affectations des personnes qui ne sont plus confirmées et conserve
+les autres sous le verrou de la séance. Les nouveaux confirmés restent à
+répartir. Aucune publication antérieure n’est modifiée.
+
 Ces vues réutilisent les RPC existantes et leur actualisation partagée. Aucun
 nouveau statut, préférence persistante, schéma ou permission n’est introduit.
 Le résumé personnel de détail réutilise la projection du calendrier pour la saison
