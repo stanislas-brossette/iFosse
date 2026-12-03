@@ -33,6 +33,7 @@ select is((select count(*) from public.palanquee_drafts),0::bigint,'Member canno
 select throws_ok($$select public.set_draft_palanquee((select id from group_sessions where label='main'),public.current_member_id(),1)$$,'42501',null,'Member cannot modify draft');
 select throws_ok($$select public.publish_palanquees((select id from group_sessions where label='main'))$$,'42501',null,'Member cannot publish');
 select throws_ok($$select public.ensure_palanquee_draft((select id from group_sessions where label='main'))$$,'42501',null,'Member cannot call internal draft helper');
+select throws_ok($$select public.rebase_palanquee_draft((select id from group_sessions where label='main'))$$,'42501',null,'Member cannot call internal rebase helper');
 select set_config('request.jwt.claim.sub','70000000-0000-4000-8000-000000000002',true);
 select lives_ok($$select public.publish_palanquees((select id from group_sessions where label='main'))$$,'Admin publishes groups');
 select is((select publication_version from public.get_palanquee_state((select id from group_sessions where label='main'))),1,'First version is one');
@@ -76,14 +77,30 @@ select is((select count(*) from public.get_current_palanquees((select id from gr
 select public.set_draft_palanquee((select id from group_sessions where label='main'),public.current_member_id(),2,true);
 select is((select count(*) from public.palanquee_draft),1::bigint,'New draft never pre-fills a withdrawn old assignment');
 select public.publish_selection((select id from group_sessions where label='main'));
-select throws_ok($$select public.publish_palanquees((select id from group_sessions where label='main'))$$,'22023',null,'Selection version changed during draft requires explicit review');
-select lives_ok($$select public.discard_palanquee_draft((select id from group_sessions where label='main'))$$,'Admin abandons stale draft');
-select public.set_draft_palanquee((select id from group_sessions where label='main'),(select id from group_members where email='groups.member@example.test'),3,false);
+select lives_ok($$select public.set_draft_palanquee((select id from group_sessions where label='main'),(select id from group_members where email='groups.member@example.test'),3,false)$$,'Changing an assignment rebases the draft on a republished selection');
+select is((select group_number from public.palanquee_draft where member_id=public.current_member_id()),2,'The previous group survives republication');
 select public.publish_palanquees((select id from group_sessions where label='main'));
 select is((select selection_version from public.get_palanquee_state((select id from group_sessions where label='main'))),3,'New publication links the latest selection');
 select public.set_draft_palanquee((select id from group_sessions where label='main'),(select id from group_members where email='groups.member@example.test'),null,false);
 select public.publish_palanquees((select id from group_sessions where label='main'));
 select is((select count(*) from public.get_current_palanquees((select id from group_sessions where label='main'))),1::bigint,'Unassigned confirmed members are allowed and remain visible in selection');
+select public.set_draft_palanquee((select id from group_sessions where label='main'),(select id from group_members where email='groups.member@example.test'),3,false);
+select set_config('request.jwt.claim.sub','70000000-0000-4000-8000-000000000001',true);
+select public.set_session_rsvp((select id from group_sessions where label='main'),'no',null,false,true);
+select set_config('request.jwt.claim.sub','70000000-0000-4000-8000-000000000002',true);
+select lives_ok($$select public.set_draft_palanquee((select id from group_sessions where label='main'),public.current_member_id(),2,true)$$,'An edit prunes a withdrawal without a new selection publication');
+select is((select count(*) from public.palanquee_draft),1::bigint,'Exactly the remaining assignment is retained after withdrawal');
+select public.set_draft_selection((select id from group_sessions where label='main'),(select id from group_members where email='groups.other@example.test'),'selected');
+select public.publish_selection((select id from group_sessions where label='main'));
+select is((select needs_review from public.get_palanquee_state((select id from group_sessions where label='main'))),true,'Old published groups still need review after selection changes');
+select lives_ok($$select public.publish_palanquees((select id from group_sessions where label='main'))$$,'Publication rebases without a preliminary edit');
+select is((select selection_version from public.get_palanquee_state((select id from group_sessions where label='main'))),4,'Rebased publication points at the latest selection version');
+select is((select count(*) from public.get_current_palanquees((select id from group_sessions where label='main'))),1::bigint,'Newly selected diver stays unassigned until the organizer assigns them');
+select is((select group_number from public.get_current_palanquees((select id from group_sessions where label='main')) where member_id=public.current_member_id()),2,'Publication retains the remaining group');
+select lives_ok($$select public.set_draft_palanquee((select id from group_sessions where label='main'),(select id from group_members where email='groups.other@example.test'),4,false)$$,'Replacement diver can be assigned');
+select is((select count(*) from public.palanquee_draft),2::bigint,'Assigning the replacement keeps the original diver');
+
+
 select public.publish_selection((select id from group_sessions where label='other'));
 reset role;
 select throws_ok($$insert into public.palanquee_publications(session_id,version,selection_publication_id) values((select id from group_sessions where label='main'),99,(select id from public.selection_publications where session_id=(select id from group_sessions where label='other')))$$,'23503',null,'Publication source must belong to same session');

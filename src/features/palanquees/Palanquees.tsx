@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database, Tables } from '../../lib/database.types'
+import type { Database } from '../../lib/database.types'
 import type { Member } from '../auth/AuthGate'
 import type { Session } from '../sessions/SessionEditor'
 import type { CurrentSelection } from '../selection/Selection'
@@ -11,6 +11,7 @@ import { levelCategories, levelSummary } from './levels'
 type Published = Database['public']['Functions']['get_current_palanquees']['Returns'][number]
 type Publication = Database['public']['Functions']['get_palanquee_state']['Returns'][number]
 type Assignment = { member_id: string; group_number: number; is_leader: boolean }
+type DraftAssignment = Assignment & { members: { first_name: string; last_name: string } | null }
 function Summary({ people }: { people: { current_level: string; preparing_level: string | null }[] }) {
   const counts = levelSummary(people)
   return <p className="level-summary">Total : {people.length} · {levelCategories.filter(category => counts[category] > 0).map(category => `${category} : ${counts[category]}`).join(' · ') || 'Aucun participant'}</p>
@@ -22,7 +23,7 @@ export function Palanquees({ client, member, session }: { client: SupabaseClient
   const [selected, setSelected] = useState<CurrentSelection[]>([])
   const [published, setPublished] = useState<Published[]>([])
   const [publication, setPublication] = useState<Publication | null>(null)
-  const [draft, setDraft] = useState<Tables<'palanquee_draft'>[]>([])
+  const [draft, setDraft] = useState<DraftAssignment[]>([])
   const [source, setSource] = useState<string | null>(null)
   const [latestSelection, setLatestSelection] = useState<string | null>(null)
   const [pending, setPending] = useState<Assignment | null>(null)
@@ -53,7 +54,7 @@ export function Palanquees({ client, member, session }: { client: SupabaseClient
     setPublication(first ? { publication_id: first.publication_id, publication_version: first.publication_version, selection_version: first.selection_version, needs_review: first.needs_review, selection_publication_id: first.selection_publication_id } : header.data?.[0] ?? null)
     if (admin) {
       const [rows, draftHeader] = await Promise.all([
-        client.from('palanquee_draft').select('*').eq('session_id', session.id),
+        client.from('palanquee_draft').select('member_id,group_number,is_leader,members!palanquee_draft_member_id_fkey(first_name,last_name)').eq('session_id', session.id),
         client.from('palanquee_drafts').select('*').eq('session_id', session.id).maybeSingle(),
       ])
       if (request !== sequence.current) return
@@ -62,16 +63,19 @@ export function Palanquees({ client, member, session }: { client: SupabaseClient
     }
   }, [client, session.id, admin, member.id])
   useSharedRefresh(load)
-  const baseAssignments: Assignment[] = source ? draft : published
+  const selectedIds = new Set(selected.map(person => person.member_id))
+  const removedAssignments = draft.filter(row => !selectedIds.has(row.member_id))
+  const removedNames = removedAssignments.flatMap(row => row.members ? [`${row.members.first_name} ${row.members.last_name}`] : [])
+  const selectionChanged = !!source && (source !== latestSelection || removedAssignments.length > 0)
+  const baseAssignments: Assignment[] = source ? draft.filter(row => selectedIds.has(row.member_id)) : published
   const assignments = pending ? [...baseAssignments.filter(row => row.member_id !== pending.member_id), ...(pending.group_number ? [pending] : [])] : baseAssignments
-  const staleDraft = !!source && (source !== latestSelection || draft.some(row => !selected.some(person => person.member_id === row.member_id)))
   function assignment(id: string) { return assignments.find(row => row.member_id === id) }
   async function change(id: string, group: number, leader: boolean) {
     if(busy)return;setMessageFor(id)
     setPending({ member_id: id, group_number: group, is_leader: leader })
     setBusy(true); setMessageError(false);setMessage('Enregistrement…'); setConfirmation(false)
     const result = await client.rpc('set_draft_palanquee', { p_session_id: session.id, p_member_id: id, p_group_number: group || undefined, p_is_leader: leader })
-    setMessageError(!!result.error);setMessage(result.error ? businessError(result.error,'Affectation refusée. Vérifiez la sélection publiée et abandonnez un brouillon périmé.') : 'Brouillon enregistré. La publication visible reste inchangée.')
+    setMessageError(!!result.error);setMessage(result.error ? businessError(result.error,'Affectation refusée. Vérifiez la sélection publiée.') : 'Brouillon enregistré. La publication visible reste inchangée.')
     await load(); setPending(null); setBusy(false)
   }
   async function publish() {
@@ -112,15 +116,20 @@ export function Palanquees({ client, member, session }: { client: SupabaseClient
     {!published.length && <p>{publication ? 'Aucun participant actuellement affecté dans cette publication.' : 'Aucune palanquée publiée.'}</p>}
     <p>{remaining} participant{remaining === 1 ? '' : 's'} confirmé{remaining === 1 ? '' : 's'} à répartir.</p>
     {admin && <div className="palanquee-editor mt"><h3>Organisation de travail</h3><p>{source ? 'Brouillon privé en cours.' : 'La dernière publication sert de point de départ.'}</p>
-      {staleDraft && <p role="alert">Le brouillon ne correspond plus à la sélection. Abandonnez-le, puis reprenez les affectations.</p>}
+      {selectionChanged && <p role="status">La sélection a changé. Les affectations des participants toujours confirmés sont conservées.
+        {removedAssignments.length > 0 && (removedNames.length === removedAssignments.length
+          ? ` Affectations à retirer : ${removedNames.join(', ')}.`
+          : ` Affectations à retirer : ${removedAssignments.length}.`)}
+        {' Vérifiez les participants à répartir avant de publier.'}
+      </p>}
       {messageFor && !selected.some(person=>person.member_id===messageFor) && message && <p role={messageError?'alert':'status'}>{message}</p>}
       <ul className="member-list">{selected.map(person => {
         const row = assignment(person.member_id)
-        return <li key={person.member_id}><strong>{person.first_name} {person.last_name} · {person.current_level}</strong><label>Palanquée de {person.first_name} {person.last_name}<select disabled={busy || session.status === 'closed' || staleDraft} value={row?.group_number ?? 0} onChange={event => void change(person.member_id, Number(event.target.value), row?.is_leader ?? false)}><option value={0}>Non affecté</option>{Array.from({ length: 8 }, (_, index) => <option key={index} value={index + 1}>Palanquée {index + 1}</option>)}</select></label><label className="check"><input type="checkbox" disabled={busy || session.status === 'closed' || staleDraft || !row} checked={row?.is_leader ?? false} onChange={event => void change(person.member_id, row!.group_number, event.target.checked)} />{person.first_name} {person.last_name} est encadrant</label>{messageFor === person.member_id && message && <p role={messageError?'alert':'status'}>{message}</p>}</li>
+        return <li key={person.member_id}><strong>{person.first_name} {person.last_name} · {person.current_level}</strong><label>Palanquée de {person.first_name} {person.last_name}<select disabled={busy || session.status === 'closed'} value={row?.group_number ?? 0} onChange={event => void change(person.member_id, Number(event.target.value), row?.is_leader ?? false)}><option value={0}>Non affecté</option>{Array.from({ length: 8 }, (_, index) => <option key={index} value={index + 1}>Palanquée {index + 1}</option>)}</select></label><label className="check"><input type="checkbox" disabled={busy || session.status === 'closed' || !row} checked={row?.is_leader ?? false} onChange={event => void change(person.member_id, row!.group_number, event.target.checked)} />{person.first_name} {person.last_name} est encadrant</label>{messageFor === person.member_id && message && <p role={messageError?'alert':'status'}>{message}</p>}</li>
       })}</ul>
       <h4>Répartition de travail</h4><div className="draft-summaries">{draftGroups.map(group => <div key={group}><h4>Palanquée {group}</h4><Summary people={selected.filter(person => assignment(person.member_id)?.group_number === group)} /></div>)}</div>
       <p>{draftRemaining} participant{draftRemaining === 1 ? '' : 's'} non affecté{draftRemaining === 1 ? '' : 's'} dans le brouillon.</p>
-      <div className="actions"><button disabled={busy || session.status === 'closed' || staleDraft || !latestSelection} className="primary" onClick={() => setConfirmation(true)}>Publier les palanquées</button>{source && <button disabled={busy || session.status === 'closed'} onClick={() => setDiscardConfirm(true)}>Abandonner le brouillon des palanquées</button>}</div>
+      <div className="actions"><button disabled={busy || session.status === 'closed' || !latestSelection} className="primary" onClick={() => setConfirmation(true)}>Publier les palanquées</button>{source && <button disabled={busy || session.status === 'closed'} onClick={() => setDiscardConfirm(true)}>Abandonner le brouillon des palanquées</button>}</div>
       {confirmation && <div className="mt"><p>Publier cette organisation ? Elle remplacera la version visible aux adhérents. Les participants non affectés restent à répartir.</p><div className="actions"><button disabled={busy} className="primary" onClick={() => void publish()}>Confirmer la publication des palanquées</button><button disabled={busy} onClick={() => setConfirmation(false)}>Continuer le brouillon</button></div></div>}
     </div>}
     <Confirmation open={discardConfirm} title="Abandonner le brouillon des palanquées ?" confirmLabel="Confirmer l’abandon des palanquées" onConfirm={()=>void discard()} onCancel={()=>setDiscardConfirm(false)} busy={busy}><p>Seul le travail privé est supprimé. Les palanquées publiées restent inchangées.</p></Confirmation>

@@ -34,3 +34,31 @@ it.each([
   render(<Palanquees client={{ rpc } as unknown as SupabaseClient<Database>} member={{ id: 'self', role: 'member' } as Member} session={{ id: 'session' } as Session} />)
   await screen.findByText(text)
 })
+it('keeps remaining groups editable and shows departures when the draft selection changes', async () => {
+  const rpc = vi.fn(async (name: string) => ({
+    data: name === 'get_current_selection' ? [
+      { member_id: 'self', first_name: 'Marc', last_name: 'Fictif', state: 'selected', current_level: 'N2', publication_id: 'latest' },
+      { member_id: 'new', first_name: 'Léa', last_name: 'Fictive', state: 'selected', current_level: 'N1', publication_id: 'latest' },
+    ] : [], error: null,
+  }))
+  const rows = [
+    { member_id: 'self', group_number: 3, is_leader: true, members: { first_name: 'Marc', last_name: 'Fictif' } },
+    { member_id: 'gone', group_number: 3, is_leader: false, members: { first_name: 'Anne', last_name: 'Fictive' } },
+  ]
+  const from = (table: string) => ({ select: () => ({ eq: () => table === 'palanquee_draft'
+    ? Promise.resolve({ data: rows, error: null })
+    : { maybeSingle: async () => ({ data: { selection_publication_id: 'old' }, error: null }) },
+  }) })
+  render(<Palanquees client={{ rpc, from } as unknown as SupabaseClient<Database>} member={{ id: 'self', role: 'admin' } as Member} session={{ id: 'session' } as Session} />)
+  await screen.findByText(/Affectations à retirer : Anne Fictive\./)
+  const kept = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Palanquée de Marc Fictif' })
+  const added = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Palanquée de Léa Fictive' })
+  expect(kept.value).toBe('3')
+  expect(kept.disabled).toBe(false)
+  expect(added.value).toBe('0')
+  expect(screen.queryByRole('combobox', { name: 'Palanquée de Anne Fictive' })).toBeNull()
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Publier les palanquées' }).disabled).toBe(false)
+  fireEvent.change(added, { target: { value: '3' } })
+  expect(rpc).toHaveBeenCalledWith('set_draft_palanquee', { p_session_id: 'session', p_member_id: 'new', p_group_number: 3, p_is_leader: false })
+  await screen.findByText('Brouillon enregistré. La publication visible reste inchangée.')
+})

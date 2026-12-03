@@ -267,6 +267,8 @@ A separate custom API server is not required initially. Atomic business operatio
 
 The latest successful publication is the member-visible state. A new draft does not alter the current publication.
 
+If the selection changes during a private palanquee draft, the next edit or publication updates its source to the latest published selection and removes assignments for participants who are no longer effectively confirmed, under the session lock. Assignments of still-confirmed participants are preserved; newly confirmed participants start unassigned. The editor flags the change without requiring the organizer to discard the draft. Existing publications stay immutable and their review indicators are unchanged.
+
 **Rationale:** this matches the validated draft/publication UX and provides a straightforward audit/recovery path.
 
 ---

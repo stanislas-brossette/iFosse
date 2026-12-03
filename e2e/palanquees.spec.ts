@@ -3,7 +3,7 @@ import { createMemberFixture, fixtureClient, makeFixtureAdmin, openConfirmation,
 import { createSession, testSessionDate, removeSession } from './helpers/sessions.js'
 import { formatDate } from '../src/lib/dates.js'
 
-test('parallel group publications are versioned and reject a draft after selection republication', async () => {
+test('parallel group publications are versioned and preserve the draft after selection republication', async () => {
   const admin = await createMemberFixture(); makeFixtureAdmin(admin)
   const client = await fixtureClient(admin); const other = await fixtureClient(admin)
   let id: string | undefined
@@ -19,9 +19,11 @@ test('parallel group publications are versioned and reject a draft after selecti
     expect(versions.data?.map(row => row.version)).toEqual([1, 2])
     expect((await client.rpc('set_draft_palanquee', { p_session_id: id, p_member_id: admin.memberId, p_group_number: 2 })).error).toBeNull()
     expect((await other.rpc('publish_selection', { p_session_id: id })).error).toBeNull()
-    expect((await client.rpc('publish_palanquees', { p_session_id: id })).error?.code).toBe('22023')
+    const previous = await other.rpc('get_current_palanquees', { p_session_id: id })
+    expect(previous.data?.[0]?.group_number).toBe(1); expect(previous.data?.[0]?.needs_review).toBe(true)
+    expect((await client.rpc('publish_palanquees', { p_session_id: id })).error).toBeNull()
     const latest = await other.rpc('get_current_palanquees', { p_session_id: id })
-    expect(latest.data?.[0]?.group_number).toBe(1); expect(latest.data?.[0]?.needs_review).toBe(true)
+    expect(latest.data?.[0]?.group_number).toBe(2); expect(latest.data?.[0]?.needs_review).toBe(false)
   } finally {
     if (id) await removeSession(id)
     await removeMemberFixture(admin)
@@ -88,6 +90,20 @@ test('published palanquées survive private editing, update live levels and repu
     await page.setViewportSize({ width: 390, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
     await page.locator('.palanquees').screenshot({ path: 'test-results/palanquees-mobile.png' })
+
+    const adminPicker = editor.getByRole('combobox', { name: `Palanquée de ${admin.firstName} Fictif`, exact: true })
+    await adminPicker.selectOption('3')
+    await expect(editor.getByText('Brouillon privé en cours.', { exact: true })).toBeVisible()
+    expect((await memberClient.rpc('set_session_rsvp', { p_session_id: id, p_rsvp: 'no', p_confirm_withdrawal: true })).error).toBeNull()
+    await expect(editor.getByText(`Affectations à retirer : ${member.firstName} Fictif.`, { exact: false })).toBeVisible({ timeout: 12000 })
+    await expect(picker).toHaveCount(0)
+    await expect(adminPicker).toHaveValue('3')
+    await expect(adminPicker).toBeEnabled()
+    await editor.getByRole('button', { name: 'Publier les palanquées', exact: true }).click()
+    await editor.getByRole('button', { name: 'Confirmer la publication des palanquées', exact: true }).click()
+    await expect(other.getByText('Palanquées publiées · version 3 · sélection version 1.', { exact: true })).toBeVisible({ timeout: 12000 })
+    await expect(published.getByRole('heading', { name: 'Palanquée 3', exact: true })).toBeVisible()
+    await expect(published.getByRole('heading', { name: 'Palanquée 2', exact: true })).toHaveCount(0)
   } finally {
     if (id && client) await removeSession(id)
     await context.close(); await removeMemberFixture(member); await removeMemberFixture(admin)

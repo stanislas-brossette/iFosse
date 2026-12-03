@@ -740,6 +740,9 @@ isOneToOne: false
 "publish_selection_checked":
 { Args: { "p_expected_fingerprint": string,"p_session_id": string }; Returns: string
                            },
+"rebase_palanquee_draft":
+{ Args: { "p_session_id": string }; Returns: undefined
+                           },
 "recover_president":
 { Args: { "p_member_id": string,"p_reason": string }; Returns: undefined
                            },
