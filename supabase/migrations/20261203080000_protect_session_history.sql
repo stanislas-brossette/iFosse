@@ -1,5 +1,5 @@
 begin;
--- D035: a session with history (closed bilan, published selection or recorded
+-- D038: a session with history (closed bilan, published selection or recorded
 -- attendance) is durable. Only sessions created by mistake can still be deleted.
 create or replace function public.delete_session(p_session_id uuid) returns void language plpgsql security definer set search_path='' as $$
 declare v_session public.sessions;
