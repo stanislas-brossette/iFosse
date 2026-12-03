@@ -109,3 +109,60 @@ test('profile defaults only prefill an explicit offer; passenger reassigns after
     await removeMemberFixture(passenger); await removeMemberFixture(driver)
   }
 })
+
+test('an organizer who has not registered can assign a passenger to an offered car', async ({ page, browser }) => {
+  const organizer = await createMemberFixture()
+  const driver = await createMemberFixture()
+  const passenger = await createMemberFixture()
+  const memberContext = await browser.newContext()
+  const memberPage = await memberContext.newPage()
+  const title = `Affectation ${organizer.firstName}`
+  let admin: Awaited<ReturnType<typeof fixtureClient>> | undefined
+  let sessionId: string | undefined
+  try {
+    makeFixtureAdmin(organizer)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openConfirmation(page, await requestMagicLink(page, organizer))
+    await page.getByRole('button', { name: 'Se connecter', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Les séances', exact: true })).toBeVisible()
+    admin = await fixtureClient(organizer)
+    const driverClient = await fixtureClient(driver)
+    sessionId = await createSession(admin, title)
+    for (const fixture of [driver, passenger]) {
+      expect((await admin.rpc('set_session_rsvp', { p_session_id: sessionId, p_member_id: fixture.memberId, p_rsvp: 'yes' })).error).toBeNull()
+    }
+    const car = await driverClient.rpc('offer_car', { p_session_id: sessionId, p_passenger_capacity: 1, p_meeting_point: 'Parking de test', p_note: '' })
+    expect(car.error).toBeNull()
+    expect(car.data).toBeTruthy()
+
+    const sessionPath = `/seances/${sessionId}?tab=transport`
+    await page.goto(sessionPath)
+    await openConfirmation(memberPage, await requestMagicLink(memberPage, passenger, sessionPath))
+    await memberPage.getByRole('button', { name: 'Se connecter', exact: true }).click()
+    for (const device of [page, memberPage]) {
+      await expect(device.getByRole('heading', { name: title, exact: true })).toBeVisible()
+      await expect(device.getByRole('tab', { name: 'Covoiturage', exact: true })).toHaveAttribute('aria-selected', 'true')
+    }
+
+    const heading = 'Attribuer une place passager'
+    await expect(memberPage.getByRole('heading', { name: heading, exact: true })).toHaveCount(0)
+    await expect(memberPage.getByRole('region', { name: 'Mon trajet réservé' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+    await page.getByRole('combobox', { name: 'Passager', exact: true }).selectOption(passenger.memberId, { timeout: 10_000 })
+    await page.getByRole('combobox', { name: 'Voiture proposée', exact: true }).selectOption(car.data!, { timeout: 10_000 })
+    await page.getByRole('button', { name: 'Attribuer la place', exact: true }).click()
+    await expect(page.getByText(`Place attribuée à ${passenger.firstName} Fictif.`, { exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+
+    await memberPage.bringToFront()
+    const trip = memberPage.getByRole('region', { name: 'Mon trajet réservé' })
+    await expect(trip).toContainText(`${driver.firstName} Fictif`, { timeout: 12_000 })
+    await expect(trip).toContainText('Parking de test')
+  } finally {
+    if (sessionId) await removeSession(sessionId)
+    await memberContext.close()
+    await removeMemberFixture(passenger)
+    await removeMemberFixture(driver)
+    await removeMemberFixture(organizer)
+  }
+})

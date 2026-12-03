@@ -1,8 +1,9 @@
 # Notifications internes — déploiement progressif
 
 Une cloche dans l’en-tête ouvre la boîte privée de l’adhérent, sur le web et dans
-la PWA. Le compteur représente les messages non lus ; la lecture est conservée
-côté serveur. Aucun push, email, service worker ou cache navigateur de messages.
+la PWA. Le compteur représente les messages non lus et la lecture est conservée
+côté serveur. L’annonce d’une fosse peut également déclencher une alerte sur les
+appareils qui ont activé le [Web Push](web-push.md).
 
 ## Événements couverts
 
@@ -15,6 +16,10 @@ côté serveur. Aucun push, email, service worker ou cache navigateur de message
   changement de capacité ou une sauvegarde identique ne produit pas de message.
 - CACI changé par un administrateur : avis au seul adhérent concerné, sans date
   médicale dans le message. Une modification par soi-même ne produit pas d’avis.
+- Nouvelle fosse : une fois la séance enregistrée, un administrateur peut confirmer
+  **Annoncer la séance** dans son détail. L’annonce ajoute une notification avec
+  un lien à chaque autre adhérent actif dont le compte est utilisable. Une séance
+  peut être annoncée une seule fois, jusqu’à sa fin tant que son bilan est ouvert.
 
 Pas d’avis au déclencheur, aux comptes inactifs, pour un brouillon ou une action
 annulée/échouée. Les arrivées/départs des passagers côté conducteur sont différés.
@@ -66,16 +71,23 @@ réservées au serveur/opérateur. Les RPC métier existantes ne sont pas rempla
 Les triggers observent les audits réussis et les changements transactionnels de
 voiture ; un rollback métier annule aussi les messages.
 
+L’annonce d’une fosse demande aussi la migration
+`20261202100000_session_announcements.sql`. Elle réutilise le réglage de la boîte.
+Le nombre affiché par la séance compte les notifications ajoutées à iFosse.
+L’annonce se déroule après l’enregistrement de la séance et possède sa propre
+transaction. Si elle échoue, elle peut être relancée depuis le détail. Les anciens
+clients continuent à lire les autres notifications et voient les annonces après
+avoir chargé la version de l’application qui les prend en charge.
+
 Une panne propre au stockage des notifications est isolée dans une sous-transaction :
 l’action métier reste prioritaire. Un avertissement SQLSTATE sans donnée personnelle
 est journalisé ; le message peut manquer, sans relance automatique. Cela ne capture
 pas et ne masque pas une erreur de validation de l’action métier elle-même.
 
 Lecture par pages de 20, polling léger toutes les 15 secondes seulement quand la
-page est visible et la boîte fermée. La boîte ouverte se rafraîchit à sa réouverture ;
-pas de temps réel ni de notification système en arrière-plan. Les messages liés à une
-séance supprimée disparaissent avec celle-ci. Pas de suppression automatique d’autres
-messages ni de préférence individuelle dans cette première tranche.
+page est visible et la boîte fermée. La boîte ouverte se rafraîchit à sa réouverture.
+Les messages liés à une séance supprimée disparaissent avec celle-ci. Les
+préférences de push s’appliquent par appareil.
 
 Les emails sensibles de compte restent un chantier séparé (PR #65) : création,
 accès, rôle et transfert de présidence. Le CACI relève de cette boîte interne.

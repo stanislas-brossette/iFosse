@@ -55,15 +55,17 @@ A member can:
 An administrator can do everything a member can, plus:
 
 - create and edit sessions;
+- announce an upcoming session to the club through the iFosse inbox;
 - change session capacity;
 - modify member responses when needed;
+- assign or move a registered passenger to a car with a free seat;
 - prepare the final participant selection;
 - publish and re-publish that selection;
 - change payment status;
 - validate actual attendance;
 - close/reopen a session bilan;
 - create and publish simple palanquee groups;
-- manage member data required by the application.
+- manage member data required by the application: first name, last name, phone, current diving level and level being prepared, from the Administration directory (including free-text level labels). Profile edits are audited and reject stale revisions; login email, roles and access retain their separate procedures.
 
 Xavier and TitO are representative administrator users / DP for the current workflow.
 
@@ -162,6 +164,13 @@ A registered member may later:
 
 Other members may choose a car while seats remain.
 
+In **Covoiturage**, an administrator or the president can assign or move a
+passenger even if the organizer has not registered for the session. The passenger
+must have answered Yes, have no published exclusion, and have no car offer as a
+driver. The session bilan must be open. The app preserves a more recent transport
+choice and audits each effective assignment. The member can see and change the
+resulting trip through the usual transport controls.
+
 Rules:
 
 - a driver must participate in the session;
@@ -205,7 +214,7 @@ Attendance is the source of truth for the season counter.
 
 The administrator can close the session bilan, and may reopen it later to correct an error.
 
-A session with history — closed bilan, any published selection, or any recorded attendance — can no longer be deleted (D035). Deletion remains available only for a session created by mistake, and is audited.
+A session with history — closed bilan, any published selection, or any recorded attendance — can no longer be deleted (D038). Deletion remains available only for a session created by mistake, and is audited.
 
 ## 10. Palanquees
 
@@ -487,7 +496,9 @@ Précaution de transfert : les adresses fictives en `.invalid` sont exclues des 
 
 Le site peut être installé depuis Chrome Android ou ajouté à l’accueil depuis Safari iOS/iPadOS. Mon profil présente une action uniquement lorsqu’un prompt natif est disponible, ou les instructions Safari pertinentes. Les propositions disparaissent en mode autonome/après installation. Manifest et icônes gardent l’origine installée et incluent `/auth/confirm` dans le scope.
 
-La V1 nécessite Internet, sans service worker/cache métier, push, background sync ou écritures hors ligne. Les mises à jour arrivent lors d’une recharge/navigation réseau sans recharge forcée des formulaires. Auth/permissions/signup restent inchangés ; l’écran d’attente du lien dans l’app installée propose un collage manuel masqué et strictement même origine, suivi de la confirmation actuelle. Les sessions du navigateur et de l’app installée ne sont pas supposées partagées. [Instructions et recette sur téléphones](pwa.md).
+La V1 nécessite Internet. Son service worker est réservé aux notifications push de D037. Les données métier restent servies par le réseau. Les mises à jour arrivent lors d’une recharge/navigation réseau sans recharge forcée des formulaires. Auth/permissions/signup restent inchangés ; l’écran d’attente du lien dans l’app installée propose un collage manuel masqué et strictement même origine, suivi de la confirmation actuelle. Les sessions du navigateur et de l’app installée ne sont pas supposées partagées. [Instructions et recette sur téléphones](pwa.md).
+
+Une annonce de fosse confirmée dans le détail de la séance alimente la boîte iFosse des autres adhérents éligibles. Le push peut être activé sur chaque appareil compatible depuis le profil. Le serveur tente alors d’envoyer une alerte générique avec un lien vers la séance. [Règles et déploiement du push](web-push.md).
 
 ### Emails transactionnels de compte (D030)
 

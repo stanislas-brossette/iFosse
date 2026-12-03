@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { anonymousClient, createMemberFixture, fixtureClient, makeFixtureAdmin, openConfirmation, removeMemberFixture, requestMagicLink } from './helpers/local-supabase.js'
-import { createSession, removeSession } from './helpers/sessions.js'
+import { createSession, removeSession, testSessionDate } from './helpers/sessions.js'
 
 function enableLocalInbox(enabled:boolean) {
   anonymousClient() // Existing helper rejects any non-local Supabase before SQL.
@@ -63,5 +63,69 @@ test('private inbox works on desktop/mobile, respects unsaved forms and keeps re
     enableLocalInbox(false)
     if(sessionId)await removeSession(sessionId)
     await removeMemberFixture(member);await removeMemberFixture(admin)
+  }
+})
+
+test('a newly created session is announced only after organizer confirmation', async ({ page, browser }) => {
+  const organizer = await createMemberFixture()
+  const member = await createMemberFixture()
+  const memberContext = await browser.newContext()
+  const memberPage = await memberContext.newPage()
+  const title = `Nouvelle fosse ${organizer.firstName}`
+  let admin: Awaited<ReturnType<typeof fixtureClient>> | undefined
+  try {
+    makeFixtureAdmin(organizer)
+    enableLocalInbox(true)
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const [device, fixture] of [[page, organizer], [memberPage, member]] as const) {
+      await openConfirmation(device, await requestMagicLink(device, fixture))
+      await device.getByRole('button', { name: 'Se connecter', exact: true }).click()
+      await expect(device.getByRole('heading', { name: 'Les séances', exact: true })).toBeVisible()
+    }
+    admin = await fixtureClient(organizer)
+
+    await page.getByRole('button', { name: 'Nouvelle séance', exact: true }).click()
+    await page.getByLabel('Date de la fosse').fill(testSessionDate)
+    await page.getByLabel('Titre', { exact: true }).fill(title)
+    await page.getByRole('button', { name: 'Enregistrer la séance', exact: true }).click()
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+
+    const announce = page.getByRole('button', { name: 'Annoncer la séance', exact: true })
+    const confirmation = page.getByRole('dialog', { name: 'Annoncer la séance ?' })
+    await announce.click()
+    await expect(confirmation).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+    await confirmation.getByRole('button', { name: 'Annuler', exact: true }).click()
+    await expect(confirmation).toBeHidden()
+    await memberPage.reload()
+    await expect(memberPage.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible()
+
+    await announce.click()
+    await confirmation.getByRole('button', { name: 'Envoyer la notification', exact: true }).click()
+    const sent = page.getByText(/^Notification ajoutée à (une|\d+) boîtes? de réception\.$/)
+    await expect(sent).toBeVisible()
+    await page.reload()
+    await expect(sent).toBeVisible()
+    await expect(announce).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible()
+
+    await memberPage.reload()
+    await memberPage.getByRole('button', { name: 'Notifications : 1 non lues', exact: true }).click()
+    const inbox = memberPage.getByRole('dialog', { name: 'Mes notifications' })
+    await expect(inbox.getByRole('heading', { name: 'Nouvelle séance de fosse', exact: true })).toBeVisible()
+    await expect(inbox).toContainText(title)
+    await inbox.getByRole('button', { name: 'Voir la séance', exact: true }).click()
+    await expect(memberPage.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    await expect(memberPage.getByRole('button', { name: 'Annoncer la séance', exact: true })).toHaveCount(0)
+    await expect(memberPage.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible()
+  } finally {
+    enableLocalInbox(false)
+    if (admin) {
+      const { data } = await admin.from('sessions').select('id').eq('title', title)
+      for (const session of data ?? []) await removeSession(session.id)
+    }
+    await memberContext.close()
+    await removeMemberFixture(member)
+    await removeMemberFixture(organizer)
   }
 })

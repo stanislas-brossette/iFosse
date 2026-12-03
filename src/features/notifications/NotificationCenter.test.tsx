@@ -28,7 +28,16 @@ it('is absent when disabled or schema is not deployed, without interfering with 
   render(<NotificationCenter client={{rpc} as unknown as SupabaseClient<Database>}/> )
   await act(async()=>{})
   fireEvent(window,new Event('focus'));await act(async()=>{})
-  expect(rpc).toHaveBeenCalledOnce();expect(screen.queryByRole('button')).toBeNull()
+  expect(rpc).toHaveBeenCalledTimes(2);expect(screen.queryByRole('button')).toBeNull()
+})
+it('falls back to the existing inbox API before the announcement migration',async()=>{
+  const rpc=vi.fn().mockResolvedValueOnce({data:null,error:{code:'PGRST202'}}).mockResolvedValue({data:inbox,error:null})
+  render(<NotificationCenter client={{rpc} as unknown as SupabaseClient<Database>}/> )
+  expect(await screen.findByRole('button',{name:'Notifications : 1 non lues'})).toBeTruthy()
+  expect(rpc.mock.calls).toEqual([
+    ['get_my_notifications',{p_include_session_announcements:true}],
+    ['get_my_notifications',{}],
+  ])
 })
 it('opens own notices, marks read by ID and navigates only to an internal session route',async()=>{
   const {rpc}=setup()
@@ -65,7 +74,7 @@ it('loads a bounded next page using the last row cursor and removes duplicates',
   rpc.mockResolvedValueOnce({data:{...inbox,items:[notice,{...notice,id:'aa000000-0000-4000-8000-000000000002',title:'Autre notification'}]},error:null})
   fireEvent.click(screen.getByRole('button',{name:'Voir plus'}))
   expect(await screen.findByText('Autre notification')).toBeTruthy()
-  expect(rpc).toHaveBeenLastCalledWith('get_my_notifications',{p_before_time:notice.created_at,p_before_id:notice.id})
+  expect(rpc).toHaveBeenLastCalledWith('get_my_notifications',{p_before_time:notice.created_at,p_before_id:notice.id,p_include_session_announcements:true})
   expect(screen.getAllByText('Sélection publiée')).toHaveLength(1)
 })
 it('discards an in-flight private response after unmount/account change',async()=>{
@@ -82,4 +91,8 @@ it('rejects malformed payloads and arbitrary redirect targets',()=>{
   expect(()=>parseInbox({...inbox,items:[{...notice,created_at:'invalid'}]})).toThrow()
   expect(noticeRoute({...notice,kind:'caci_updated',session_id:null})).toEqual({area:'profile',tab:'overview',view:'upcoming'})
   expect(noticeRoute({...notice,kind:'carpool_updated'}).tab).toBe('transport')
+})
+it('recognizes a session announcement and routes to the announced session',()=>{
+  const [announcement]=parseInbox({...inbox,items:[{...notice,kind:'session_announced'}]}).items
+  expect(noticeRoute(announcement)).toEqual({area:'sessions',sessionId:notice.session_id,tab:'overview',view:'all'})
 })

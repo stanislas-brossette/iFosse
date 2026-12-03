@@ -5,6 +5,7 @@ import type { Member } from '../auth/AuthGate'
 import { caciStatus, formatDate, seasonOf, todayParis } from '../../lib/dates'
 import { SessionEditor } from './SessionEditor'
 import type { Session } from './SessionEditor'
+import { SessionAnnouncement } from './SessionAnnouncement'
 import { Selection } from '../selection/Selection'
 import { Carpooling } from '../carpooling/Carpooling'
 import { useSharedRefresh } from '../../lib/useSharedRefresh'
@@ -96,6 +97,7 @@ export function SessionDetail({ client, member, session, onEdit, onBack, onChang
     <div className="session-heading-actions"><p className="session-registration">{session.status === 'closed' ? 'Bilan clôturé' : session.registration_open ? 'Inscriptions ouvertes' : 'Inscriptions fermées · un désistement reste possible.'}</p>{admin && <button className="secondary" aria-label="Ouvrir Gestion de la séance" onClick={() => { setTab('manage'); document.getElementById('session-tab-manage')?.focus() }}>Gestion</button>}</div>
     {session.school_holiday && <p className="badge">Vacances scolaires</p>}
     {(session.address?.trim() || session.notes?.trim() || session.end_time_estimated) && <details className="session-information"><summary>Informations et accès</summary>{session.end_time_estimated && <p>Heure de fin à confirmer.</p>}{session.address?.trim() && <p>{session.address}</p>}{session.notes?.trim() && <p className="preserve-lines">{session.notes}</p>}</details>}
+    {admin && <SessionAnnouncement key={session.id} client={client} sessionId={session.id} />}
     </header><SessionTabs value={tab} admin={admin} onChange={setTab} />
     <div role="tabpanel" id="session-panel" aria-labelledby={`session-tab-${tab}`} className="tab-panel">
     {tab === 'manage' && summaryError && <p role="alert">Actualisation impossible. Les dernières données reçues sont conservées. <button onClick={() => void load()}>Réessayer</button></p>}

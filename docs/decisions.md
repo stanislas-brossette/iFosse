@@ -373,7 +373,40 @@ PWA en ligne de D031 restent identiques. L’apparition de la nouvelle icône su
 une installation existante dépend du navigateur et du système ; elle ne constitue
 pas une preuve de recette sur un téléphone réel. Voir [le guide PWA](pwa.md).
 
-## D035 — Une séance avec historique ne se supprime plus
+## D035 — Attribution d’une place passager par l’organisateur
+
+Un administrateur ou le président peut attribuer une place dans une voiture
+proposée ou changer de voiture pour un adhérent ayant répondu Oui, depuis
+**Covoiturage**. Le serveur applique les mêmes règles que pour une réservation
+personnelle, y compris les places libres, l’exclusion publiée et le bilan ouvert.
+Le trajet est comparé à celui affiché à l’organisateur avant l’attribution. Chaque
+changement effectif est audité.
+
+## D036 — Annonce d’une fosse dans iFosse
+
+Une fois la séance enregistrée, un administrateur ou le président peut choisir
+**Annoncer la séance** depuis son détail si la boîte iFosse est activée. La
+confirmation ajoute un lien vers la séance dans la boîte des autres adhérents
+actifs ayant un compte utilisable. L’annonce est facultative et unique par séance.
+Elle est possible jusqu’à la fin de la séance tant que le bilan est ouvert.
+Le serveur enregistre ensemble les notifications et leur nombre dans l’audit.
+En cas d’erreur d’envoi, la séance reste enregistrée et une relance reste possible.
+Le canal suit D032. Voir [le guide des notifications](in-app-notifications.md).
+
+## D037 — Notifications push pour les annonces de fosse
+
+À la demande de Xavier, l’annonce confirmée d’une fosse peut aussi déclencher
+une notification sur les appareils dont l’adhérent a activé le push dans son
+profil. L’écran verrouillé affiche un texte générique. Ouvrir la notification
+amène sur la séance dans iFosse et l’accès passe par la connexion habituelle.
+
+Le choix se fait par appareil et peut être révoqué. La boîte iFosse de D036
+reste disponible à tous ses destinataires et l’envoi push se traite en arrière-plan.
+Le service worker affiche les alertes et ouvre leur lien. Il n’intercepte pas
+les requêtes réseau et ne met pas en cache de données métier. Cette décision
+étend D031 et D032 aux seules annonces de fosse. [Web Push](web-push.md).
+
+## D038 — Une séance avec historique ne se supprime plus
 
 **Décision (revue de code du 2026-10-24, issue #72)** : `delete_session` refuse
 la suppression dès qu’une séance a un historique : bilan clôturé, au moins une

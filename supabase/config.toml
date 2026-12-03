@@ -75,3 +75,7 @@ verify_jwt = false
 # Internal scheduler only: the handler requires a separate 32+ character secret
 # and positively pins the hosted environment before creating a service client.
 verify_jwt = false
+
+[functions.web-push-dispatch]
+# The private scheduler authenticates with its own dispatch secret.
+verify_jwt = false
