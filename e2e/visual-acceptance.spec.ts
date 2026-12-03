@@ -1,10 +1,11 @@
+import { removeSession } from './helpers/sessions.js'
 import { execFileSync } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createMemberFixture, fixtureClient, makeFixtureAdmin, openConfirmation, removeMemberFixture, requestMagicLink } from './helpers/local-supabase.js'
 import type { MemberFixture } from './helpers/local-supabase.js'
-import { seasonOf, todayParis } from '../src/lib/dates.js'
+import { todayParis } from '../src/lib/dates.js'
 
 // Safe screenshots contain only synthetic fixtures, after the callback token
 // has been removed. No storage state, traces, videos or auth URLs are exported.
@@ -51,9 +52,12 @@ test('realistic club volumes retain desktop/mobile layout, keyboard tabs and rol
       await expect(device.getByRole('heading', { name: 'Les séances', exact: true })).toBeVisible()
     }
     admin = await fixtureClient(fixtures[0])
-    const year = seasonOf(todayParis())
-    for (const [index, date] of [`${year}-11-04`,`${year}-12-09`,`${year + 1}-01-06`,`${year + 1}-02-03`].entries()) {
-      const result = await admin.rpc('save_session', { p_date: date, p_start_time: '21:00', p_end_time: '22:00', p_title: ['Fosse de novembre','Dernière fosse de l’année','Reprise de janvier','Fosse de février'][index], p_venue: 'Piscine de Villeneuve', p_address: 'Accueil du bassin · entrée côté parking', p_notes: 'Rendez-vous quinze minutes avant la séance. Pensez à votre matériel.', p_capacity: 20, p_registration_open: index !== 3, p_school_holiday: index === 3, p_end_time_estimated: false })
+    const today = Date.parse(todayParis())
+    const sessionTitles = ['Fosse fictive principale', 'Deuxième fosse fictive', 'Troisième fosse fictive', 'Fosse fictive des vacances']
+    for (const [index, title] of sessionTitles.entries()) {
+      // Keep every fixture in the default « À venir » view throughout the year.
+      const date = new Date(today + (index + 1) * 7 * 86_400_000).toISOString().slice(0, 10)
+      const result = await admin.rpc('save_session', { p_date: date, p_start_time: '21:00', p_end_time: '22:00', p_title: title, p_venue: 'Piscine de Villeneuve', p_address: 'Accueil du bassin · entrée côté parking', p_notes: 'Rendez-vous quinze minutes avant la séance. Pensez à votre matériel.', p_capacity: 20, p_registration_open: index !== 3, p_school_holiday: index === 3, p_end_time_estimated: false })
       ok(result); sessions.push(result.data!)
     }
     const id = sessions[0]
@@ -88,7 +92,7 @@ test('realistic club volumes retain desktop/mobile layout, keyboard tabs and rol
     await expect(memberPage.getByRole('button', { name: 'Saison suivante', exact: true })).toHaveCount(0)
     await capture(memberPage, 'desktop-personal-calendar-full', true)
     await expect(page.locator('.session-card')).toHaveCount(4, { timeout: 12000 })
-    await page.locator('.session-card').filter({ hasText: 'Fosse de novembre' }).getByRole('button').click()
+    await page.locator('.session-card').filter({ hasText: sessionTitles[0] }).getByRole('button').click()
     await page.getByRole('tab', { name: 'Gestion', exact: true }).click()
     await expect(page.locator('.management-row')).toHaveCount(35)
     await expect(page.getByText('Sélection de travail · 19 / 20', { exact: true })).toBeVisible()
@@ -119,7 +123,7 @@ test('realistic club volumes retain desktop/mobile layout, keyboard tabs and rol
     await capture(memberPage, 'phone-member-sessions')
     await expect(memberPage.getByRole('combobox', { name: 'Saison', exact: true })).toHaveCount(0)
     await capture(memberPage, 'phone-personal-calendar-full', true)
-    await memberPage.locator('.session-card').filter({ hasText: 'Fosse de novembre' }).getByRole('button').click()
+    await memberPage.locator('.session-card').filter({ hasText: sessionTitles[0] }).getByRole('button').click()
     await expect(memberPage.getByRole('tab', { name: 'Ma participation', exact: true })).toHaveAttribute('aria-selected', 'true')
     await expect(memberPage.locator('.participation-summary')).toContainText('Votre place est confirmée')
     await capture(memberPage, 'phone-session-detail', true)
@@ -182,7 +186,7 @@ test('realistic club volumes retain desktop/mobile layout, keyboard tabs and rol
     await capture(page, 'phone-admin-gestion', false, '.selection-group.selected')
     await capture(page, 'phone-admin-gestion-full', true)
     await page.getByRole('button', { name: 'Modifier la séance', exact: true }).click()
-    const lastAction = page.getByRole('button', { name: 'Supprimer la séance', exact: true })
+    const lastAction = page.getByText('ne peut plus être supprimée', { exact: false })
     await lastAction.scrollIntoViewIfNeeded()
     const bounds = await lastAction.boundingBox(); const nav = await page.getByRole('navigation', { name: 'Navigation principale' }).boundingBox()
     expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(nav!.y)
@@ -197,7 +201,7 @@ test('realistic club volumes retain desktop/mobile layout, keyboard tabs and rol
       await memberPage.evaluate(() => document.querySelectorAll('style').forEach(style => { if (style.textContent?.includes(':root { font-size: 20px; }')) style.remove() }))
     }
   } finally {
-    if (admin) for (const id of sessions) await admin.rpc('delete_session', { p_session_id: id })
+    if (admin) for (const id of sessions) await removeSession(id)
     await context.close()
     if (fixtures.length) makeFixtureAdmin(fixtures[0]) // Disposable test president must leave presidency before erasure.
     for (const fixture of fixtures.reverse()) await removeMemberFixture(fixture)

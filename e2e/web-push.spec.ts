@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createECDH, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { anonymousClient, createMemberFixture, fixtureClient, makeFixtureAdmin, openConfirmation, removeMemberFixture, requestMagicLink, serviceClient } from './helpers/local-supabase.js'
-import { createSession } from './helpers/sessions.js'
+import { createSession, removeSession } from './helpers/sessions.js'
 
 test('the installed worker handles a native push event in Chromium', async ({ context, page, baseURL }) => {
   const origin = new URL(baseURL!).origin
@@ -110,7 +110,7 @@ test('a member opts in and out on the device used for an announced session', asy
     expect(preflight.data).toBe(false)
   } finally {
     configure(false)
-    if (sessionId) await admin.rpc('delete_session', { p_session_id: sessionId })
+    if (sessionId) await removeSession(sessionId)
     await removeMemberFixture(member)
     await removeMemberFixture(organizer)
   }
