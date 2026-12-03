@@ -112,11 +112,10 @@ try {
     try { docker(['exec', container, 'dropdb', '-U', 'postgres', target]) } catch { cleanupFailed = true }
   }
   try {
+    // The local fixture has a closed bilan and publications. Remove only the
+    // session created by this run through the trusted cascade.
     sql('postgres', `begin;
-      set local role authenticated;
-      select set_config('request.jwt.claim.sub','${admin}',true);
-      select public.delete_session(id) from public.sessions where title='${title}';
-      reset role;
+      delete from public.sessions where title='${title}';
       delete from public.members where auth_user_id in('${admin}','${member}');
       delete from auth.users where id in('${admin}','${member}');
       commit;`)
